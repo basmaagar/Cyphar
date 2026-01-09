@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Spotify Callback</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 50px;
+            background: linear-gradient(135deg, #1DB954 0%, #191414 100%);
+            color: white;
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 40px;
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            max-width: 400px;
+        }
+        h1 {
+            margin-bottom: 20px;
+            font-size: 28px;
+            font-weight: bold;
+            color: #1DB954;
+        }
+        .spinner {
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-top: 3px solid white;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎵 Authentication Successful!</h1>
+        <div class="spinner"></div>
+        <p>Redirecting you back to the app...</p>
+        <p style="font-size: 14px; opacity: 0.8;">If this doesn't work, please return to the app manually.</p>
+    </div>
+    
+    <script>
+        // Get the full URL from the address bar
+        const currentUrl = window.location.href;
+        console.log('Callback URL:', currentUrl);
+        
+        // Extract the authorization code from the URL
+        const urlParams = new URLSearchParams(currentUrl.split('?')[1]);
+        const code = urlParams.get('code');
+        const error = urlParams.get('error');
+        
+        if (error) {
+            document.querySelector('.container').innerHTML = `
+                <h1>❌ Authentication Error</h1>
+                <p>Error: ${error}</p>
+                <p>Please try again.</p>
+            `;
+        } else if (code) {
+            console.log('Authorization code received:', code);
+            // Send the code to the mobile app via deep link
+            setTimeout(() => {
+                window.location.href = 'cyphar://callback?code=' + code;
+            }, 1000);
+        } else {
+            document.querySelector('.container').innerHTML = `
+                <h1>❌ No Authorization Code</h1>
+                <p>Please try again.</p>
+            `;
+        }
+    </script>
+</body>
+</html>

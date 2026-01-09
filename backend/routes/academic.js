@@ -1,0 +1,338 @@
+const express = require('express');
+const router = express.Router();
+
+// ============================================
+// REQUÊTE 1: Shortest Path entre deux artistes
+// ============================================
+router.get('/path/:artistA/:artistB', async (req, res) => {
+  const { artistA, artistB } = req.params;
+  const session = req.app.locals.driver.session();
+
+  try {
+    const result = await session.run(
+      `
+      MATCH (a1:Artist), (a2:Artist)
+      WHERE toLower(a1.name) CONTAINS toLower($artistA)
+        AND toLower(a2.name) CONTAINS toLower($artistB)
+      
+      WITH a1, a2
+      LIMIT 1
+      
+      // Chemin via genres partagés et collaborations
+      MATCH path = shortestPath((a1)-[:BELONGS_TO|PERFORMED*..8]-(a2))
+      
+      RETURN [node in nodes(path) | {
+        id: COALESCE(node.id, node.name), 
+        name: node.name, 
+        type: labels(node)[0]
+      }] as path,
+      length(path) as distance,
+      a1.name as artist1,
+      a2.name as artist2
+      `,
+      { artistA, artistB }
+    );
+
+    if (result.records.length === 0) {
+      return res.json({ 
+        found: false, 
+        message: 'Aucun chemin trouvé entre ces artistes' 
+      });
+    }
+
+    const record = result.records[0];
+    res.json({
+      found: true,
+      artist1: record.get('artist1'),
+      artist2: record.get('artist2'),
+      path: record.get('path'),
+      distance: record.get('distance').toNumber(),
+      explanation: "Chemin via genres musicaux et collaborations"
+    });
+  } catch (error) {
+    console.error('Path error:', error);
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// ============================================
+// REQUÊTE 2: Agrégation - Top Genres par Centralité
+// ============================================
+router.get('/stats/top-genres', async (req, res) => {
+  const session = req.app.locals.driver.session();
+
+  try {
+    const result = await session.run(
+      `
+      MATCH (g:Genre)<-[:BELONGS_TO]-(a:Artist)-[:PERFORMED]->(t:Track)
+      WITH g, 
+           COUNT(DISTINCT t) as trackCount, 
+           COUNT(DISTINCT a) as artistCount,
+           AVG(t.popularity) as avgPopularity
+      RETURN g.name as genre, 
+             trackCount, 
+             artistCount,
+             avgPopularity,
+             trackCount * artistCount as centralityScore
+      ORDER BY centralityScore DESC
+      LIMIT 15
+      `
+    );
+
+    const genres = result.records.map(record => ({
+      genre: record.get('genre'),
+      trackCount: record.get('trackCount').toNumber(),
+      artistCount: record.get('artistCount').toNumber(),
+      avgPopularity: record.get('avgPopularity'),
+      centralityScore: record.get('centralityScore').toNumber()
+    }));
+
+    res.json({ success: true, count: genres.length, genres });
+  } catch (error) {
+    console.error('Stats error:', error);
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// ============================================
+// REQUÊTE 3: Filtrée - Recommandations par Experts
+// ============================================
+router.get('/recommendations/experts', async (req, res) => {
+  const { userId, genre } = req.query;
+
+  if (!userId || !genre) {
+    return res.status(400).json({ error: 'userId and genre are required' });
+  }
+
+  const session = req.app.locals.driver.session();
+
+  try {
+    const result = await session.run(
+      `
+      // Identifier les experts (>50 likes)
+      MATCH (expert:User)-[l:LIKES]->(t:Track)
+      WITH expert, COUNT(l) as likeCount
+      WHERE likeCount >= 50
+      
+      // Tracks du genre aimés par les experts
+      MATCH (expert)-[:LIKES]->(rec:Track)<-[:PERFORMED]-(a:Artist)-[:BELONGS_TO]->(g:Genre {name: $genre})
+      WHERE NOT EXISTS {
+        MATCH (u:User {spotifyId: $userId})-[:LIKES]->(rec)
+      }
+      
+      RETURN DISTINCT rec.id as id, 
+                      rec.name as name, 
+                      rec.popularity as popularity,
+                      a.name as artistName,
+                      COUNT(DISTINCT expert) as expertCount
+      ORDER BY expertCount DESC, popularity DESC
+      LIMIT 20
+      `,
+      { userId, genre }
+    );
+
+    const recommendations = result.records.map(record => ({
+      id: record.get('id'),
+      name: record.get('name'),
+      artist: record.get('artistName'),
+      popularity: record.get('popularity'),
+      expertCount: record.get('expertCount').toNumber()
+    }));
+
+    res.json({ success: true, genre, count: recommendations.length, recommendations });
+  } catch (error) {
+    console.error('Expert recommendations error:', error);
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// ============================================
+// REQUÊTE 4: Modification Conditionnelle - FAN_DE
+// ============================================
+router.post('/user/check-fan-status', async (req, res) => {
+  const { userId } = req.body;
+
+  if (!userId) {
+    return res.status(400).json({ error: 'userId is required' });
+  }
+
+  const session = req.app.locals.driver.session();
+
+  try {
+    const result = await session.run(
+      `
+      // Trouver les artistes avec 3+ tracks aimés
+      MATCH (u:User {spotifyId: $userId})-[:LIKES]->(t:Track)<-[:PERFORMED]-(a:Artist)
+      WITH u, a, COUNT(t) as tracksLiked
+      WHERE tracksLiked >= 3 
+        AND NOT EXISTS { MATCH (u)-[:FAN_DE]->(a) }
+      
+      // Créer la relation FAN_DE
+      MERGE (u)-[r:FAN_DE {
+        createdAt: datetime(), 
+        trackCount: tracksLiked
+      }]->(a)
+      
+      RETURN a.name as artistName, tracksLiked
+      ORDER BY tracksLiked DESC
+      `,
+      { userId }
+    );
+
+    const newFans = result.records.map(record => ({
+      artist: record.get('artistName'),
+      trackCount: record.get('tracksLiked').toNumber()
+    }));
+
+    res.json({ 
+      success: true, 
+      message: `${newFans.length} nouvelle(s) relation(s) FAN_DE créée(s)`,
+      count: newFans.length,
+      fans: newFans
+    });
+  } catch (error) {
+    console.error('Fan status error:', error);
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// ============================================
+// REQUÊTE 5: Filtrage - Experts par Genre
+// ============================================
+router.get('/users/experts/:genre', async (req, res) => {
+  const { genre } = req.params;
+  const session = req.app.locals.driver.session();
+
+  try {
+    const result = await session.run(
+      `
+      MATCH (u:User)-[:LIKES]->(t:Track)<-[:PERFORMED]-(a:Artist)-[:BELONGS_TO]->(g:Genre {name: $genre})
+      WITH u, COUNT(DISTINCT t) as genreExpertise
+      WHERE genreExpertise >= 20
+      RETURN u.spotifyId as userId, 
+             genreExpertise
+      ORDER BY genreExpertise DESC
+      LIMIT 30
+      `,
+      { genre }
+    );
+
+    const experts = result.records.map(record => ({
+      userId: record.get('userId'),
+      expertise: record.get('genreExpertise').toNumber()
+    }));
+
+    res.json({ 
+      success: true,
+      genre, 
+      totalExperts: experts.length, 
+      experts 
+    });
+  } catch (error) {
+    console.error('Experts error:', error);
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// ============================================
+// BONUS: Vue d'ensemble du Dataset
+// ============================================
+router.get('/stats/overview', async (req, res) => {
+  const session = req.app.locals.driver.session();
+
+  try {
+    const result = await session.run(
+      `
+      MATCH (g:Genre)<-[:BELONGS_TO]-(a:Artist)-[:PERFORMED]->(t:Track)
+      RETURN 
+        COUNT(DISTINCT t) as totalTracks,
+        COUNT(DISTINCT a) as totalArtists,
+        COUNT(DISTINCT g) as totalGenres,
+        AVG(t.popularity) as avgPopularity,
+        AVG(t.energy) as avgEnergy,
+        AVG(t.danceability) as avgDanceability
+      `
+    );
+
+    const record = result.records[0];
+    res.json({
+      success: true,
+      stats: {
+        totalTracks: record.get('totalTracks').toNumber(),
+        totalArtists: record.get('totalArtists').toNumber(),
+        totalGenres: record.get('totalGenres').toNumber(),
+        avgPopularity: record.get('avgPopularity'),
+        avgEnergy: record.get('avgEnergy'),
+        avgDanceability: record.get('avgDanceability')
+      }
+    });
+  } catch (error) {
+    console.error('Overview error:', error);
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// ============================================
+// BONUS: Artistes similaires (même genre)
+// ============================================
+router.get('/similar-artists/:artistName', async (req, res) => {
+  const { artistName } = req.params;
+  const session = req.app.locals.driver.session();
+
+  try {
+    const result = await session.run(
+      `
+      // Trouver l'artiste
+      MATCH (a1:Artist)
+      WHERE toLower(a1.name) CONTAINS toLower($artistName)
+      WITH a1
+      LIMIT 1
+      
+      // Trouver le genre
+      MATCH (a1)-[:BELONGS_TO]->(g:Genre)
+      
+      // Autres artistes du même genre
+      MATCH (g)<-[:BELONGS_TO]-(a2:Artist)
+      WHERE a2 <> a1
+      
+      OPTIONAL MATCH (a2)-[:PERFORMED]->(t:Track)
+      WITH a2, COUNT(t) as trackCount
+      RETURN a2.name as artistName, trackCount
+      ORDER BY trackCount DESC
+      LIMIT 10
+      `,
+      { artistName }
+    );
+
+    const similarArtists = result.records.map(record => ({
+      name: record.get('artistName'),
+      trackCount: record.get('trackCount').toNumber()
+    }));
+
+    res.json({ 
+      success: true,
+      originalArtist: artistName, 
+      count: similarArtists.length,
+      similarArtists 
+    });
+  } catch (error) {
+    console.error('Similar artists error:', error);
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+module.exports = router;
