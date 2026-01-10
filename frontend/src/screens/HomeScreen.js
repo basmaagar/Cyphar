@@ -41,12 +41,13 @@ const HomeScreen = () => {
       const userId = profile.id;
       try {
         const recs = await getRecommendations(userId);
-        if (recs.recommendations && recs.recommendations.length > 0) {
-          setRecommendations(recs.recommendations);
+        console.log('Recommendations response:', recs);
+        if (recs && recs.length > 0) {
+          setRecommendations(recs);
           setSynced(true);
         }
       } catch (error) {
-        console.log('No recommendations yet');
+        console.log('No recommendations yet:', error.message);
       }
     } catch (error) {
       console.error('Load data error:', error);
@@ -59,16 +60,19 @@ const HomeScreen = () => {
   const handleSync = async () => {
     setLoading(true);
     try {
-      // Récupérer les top tracks et artists
-      const topTracksData = await getTopTracks('medium_term', 50);
+      // Récupérer les top tracks et artists (réduire à 20 pour éviter l'erreur 413)
+      const topTracksData = await getTopTracks('medium_term', 20);
       const topTracks = topTracksData.items;
+
+      console.log('Storing preferences for', topTracks.length, 'tracks');
 
       // Stocker dans Neo4j
       await storeUserPreferences(user.id, topTracks, []);
 
       // Récupérer les recommandations
       const recs = await getRecommendations(user.id);
-      setRecommendations(recs.recommendations || []);
+      console.log('Sync recommendations response:', recs);
+      setRecommendations(recs || []);
       setSynced(true);
 
       Alert.alert('Success', 'Your music taste has been synced!');

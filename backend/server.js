@@ -6,7 +6,8 @@ require('dotenv').config();
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
 // ============================================
 // NEO4J CONNECTION
@@ -143,12 +144,16 @@ app.post('/auth/refresh', async (req, res) => {
 // ============================================
 app.get('/api/top-tracks', async (req, res) => {
   const { authorization } = req.headers;
+  const { limit = 20, time_range = 'medium_term' } = req.query; // Default to 20, respect limit parameter
+
+  console.log('Top tracks request - limit:', limit, 'time_range:', time_range);
 
   try {
     const response = await axios.get(
-      'https://api.spotify.com/v1/me/top/tracks?limit=50&time_range=medium_term',
+      `https://api.spotify.com/v1/me/top/tracks?limit=${limit}&time_range=${time_range}`,
       { headers: { Authorization: authorization } }
     );
+    console.log('Spotify returned', response.data.items?.length || 0, 'tracks');
     res.json(response.data);
   } catch (error) {
     console.error('Top tracks error:', error.response?.data);
@@ -158,10 +163,11 @@ app.get('/api/top-tracks', async (req, res) => {
 
 app.get('/api/top-artists', async (req, res) => {
   const { authorization } = req.headers;
+  const { limit = 20, time_range = 'medium_term' } = req.query; // Default to 20, respect limit parameter
 
   try {
     const response = await axios.get(
-      'https://api.spotify.com/v1/me/top/artists?limit=50&time_range=medium_term',
+      `https://api.spotify.com/v1/me/top/artists?limit=${limit}&time_range=${time_range}`,
       { headers: { Authorization: authorization } }
     );
     res.json(response.data);
@@ -189,6 +195,10 @@ app.get('/api/me', async (req, res) => {
 // ============================================
 app.post('/api/store-preferences', async (req, res) => {
   const { userId, topTracks, topArtists } = req.body;
+  
+  console.log('Store preferences request size:', JSON.stringify(req.body).length, 'bytes');
+  console.log('Number of tracks received:', topTracks?.length || 0);
+  
   const session = driver.session();
 
   try {
@@ -200,7 +210,15 @@ app.post('/api/store-preferences', async (req, res) => {
         { userId }
       );
 
-      // Insérer les tracks avec UNWIND (BEAUCOUP plus rapide)
+      // Réduire le nombre de tracks et utiliser moins de données
+      const limitedTracks = topTracks.slice(0, 20); // Only top 20 tracks
+      const simplifiedTracks = limitedTracks.map(t => ({
+        id: t.id,
+        name: t.name,
+        popularity: t.popularity || 50
+      }));
+
+      // Insérer les tracks avec UNWIND (optimisé)
       await tx.run(
         `
         UNWIND $tracks as track
@@ -208,9 +226,10 @@ app.post('/api/store-preferences', async (req, res) => {
         // Créer le User
         MERGE (u:User {spotifyId: $userId})
         
-        // Matcher le track dans votre dataset par nom (approximatif)
+        // Matcher le track dans votre dataset par ID exact si possible, sinon par nom
+        WITH u, track
         MATCH (t:Track)
-        WHERE toLower(t.name) CONTAINS toLower(track.name)
+        WHERE t.id = track.id OR toLower(t.name) CONTAINS toLower(track.name)
         WITH u, t, track
         LIMIT 1
         
@@ -221,19 +240,12 @@ app.post('/api/store-preferences', async (req, res) => {
         `,
         { 
           userId, 
-          tracks: topTracks.map(t => ({
-            name: t.name,
-            popularity: t.popularity || 50
-          }))
+          tracks: simplifiedTracks
         }
       );
     });
 
     // Vérifier automatiquement le statut FAN
-    await axios.post(`http://localhost:${process.env.PORT}/api/academic/user/check-fan-status`, 
-      { userId }
-    );
-
     res.json({ success: true, message: 'Preferences stored' });
   } catch (error) {
     console.error('Store error:', error);
@@ -243,7 +255,6 @@ app.post('/api/store-preferences', async (req, res) => {
   }
 });
 
-// ============================================
 // RECOMMANDATIONS BASÉES SUR VOTRE DATASET
 // ============================================
 app.get('/api/recommendations', async (req, res) => {
@@ -251,6 +262,8 @@ app.get('/api/recommendations', async (req, res) => {
   const session = driver.session();
 
   try {
+    console.log('Getting recommendations for user:', userId);
+    
     const result = await session.run(
       `
       // Trouver les genres que l'utilisateur aime
@@ -265,7 +278,7 @@ app.get('/api/recommendations', async (req, res) => {
       
       WITH rec, COUNT(DISTINCT genre) as genreMatch
       RETURN rec.id as id, 
-             rec.name as name, 
+             rec.title as name, 
              rec.popularity as popularity,
              genreMatch
       ORDER BY genreMatch DESC, popularity DESC
@@ -274,14 +287,43 @@ app.get('/api/recommendations', async (req, res) => {
       { userId }
     );
 
-    const recommendations = result.records.map(record => ({
+    let recommendations = result.records.map(record => ({
       id: record.get('id'),
       name: record.get('name'),
       popularity: record.get('popularity'),
       genreMatch: record.get('genreMatch').toNumber()
     }));
 
-    res.json(recommendations);
+    console.log('Found recommendations:', recommendations.length);
+
+    // Si aucune recommandation, retourner des tracks populaires
+    if (recommendations.length === 0) {
+      console.log('No personalized recommendations, returning popular tracks');
+      const fallbackResult = await session.run(
+        `
+        MATCH (t:Track)
+        WHERE t.popularity > 70
+        RETURN t.id as id, 
+               t.title as name, 
+               t.popularity as popularity,
+               1 as genreMatch
+        ORDER BY t.popularity DESC
+        LIMIT 10
+        `
+      );
+
+      const fallbackRecs = fallbackResult.records.map(record => ({
+        id: record.get('id'),
+        name: record.get('name') || `Track ${record.get('id')}`,
+        popularity: record.get('popularity'),
+        genreMatch: record.get('genreMatch').toNumber()
+      }));
+
+      console.log('Fallback recommendations:', fallbackRecs.length);
+      res.json(fallbackRecs);
+    } else {
+      res.json(recommendations);
+    }
   } catch (error) {
     console.error('Recommendations error:', error);
     res.status(500).json({ error: error.message });
