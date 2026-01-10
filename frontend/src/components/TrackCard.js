@@ -1,6 +1,13 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { 
+  View, 
+  Text, 
+  StyleSheet, 
+  TouchableOpacity 
+} from 'react-native';
 import colors from '../../constants/colors';
+import AlbumCover from './AlbumCover';
+import { getNumericValue, formatDisplayValue } from '../utils/dataHelpers';
 
 const TrackCard = ({ track, onPress }) => {
   // Format artists for display
@@ -8,8 +15,18 @@ const TrackCard = ({ track, onPress }) => {
     ? track.artists.join(', ') 
     : track.artist || track.artistName || 'Unknown Artist';
 
+  const handlePress = () => {
+    if (onPress) {
+      onPress(track);
+    }
+  };
+
   return (
-    <TouchableOpacity style={styles.container} onPress={onPress}>
+    <TouchableOpacity style={styles.container} onPress={handlePress}>
+      {/* Cover Image */}
+      <AlbumCover track={track} size={60} />
+
+      {/* Track Info */}
       <View style={styles.content}>
         <Text style={styles.trackName} numberOfLines={1}>
           {track.name}
@@ -19,15 +36,15 @@ const TrackCard = ({ track, onPress }) => {
         </Text>
         {track.popularity && (
           <View style={styles.popularityContainer}>
-            <View style={[styles.popularityBar, { width: `${typeof track.popularity === 'object' ? track.popularity.low || track.popularity.high : track.popularity}%` }]} />
+            <View style={[styles.popularityBar, { width: `${getNumericValue(track.popularity)}%` }]} />
             <Text style={styles.popularityText}>
-              {typeof track.popularity === 'object' ? track.popularity.low || track.popularity.high : track.popularity}%
+              {formatDisplayValue(track.popularity, '%')}
             </Text>
           </View>
         )}
         {track.genreMatch && (
           <Text style={styles.genreMatchText}>
-            Genre Match: {track.genreMatch}
+            Genre Match: {formatDisplayValue(track.genreMatch)}
           </Text>
         )}
       </View>
@@ -39,12 +56,15 @@ const styles = StyleSheet.create({
   container: {
     backgroundColor: colors.spotifyDarkGrey,
     borderRadius: 8,
-    padding: 16,
+    padding: 12,
     marginBottom: 12,
     marginHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   content: {
     flex: 1,
+    marginLeft: 12,
   },
   trackName: {
     color: colors.textPrimary,

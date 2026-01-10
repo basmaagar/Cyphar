@@ -271,7 +271,7 @@ app.get('/api/recommendations', async (req, res) => {
       MATCH (u:User {spotifyId: $userId})-[:LIKES]->(liked:Track)-[:BELONGS_TO]->(g:Genre)
       WITH u, COLLECT(DISTINCT g) as likedGenres
       
-      // Recommander des tracks du même genre avec artistes
+      // Recommander des tracks du même genre avec artistes et images
       UNWIND likedGenres as genre
       MATCH (genre)<-[:BELONGS_TO]-(rec:Track)
       OPTIONAL MATCH (rec)-[:PERFORMED]-(a:Artist)
@@ -282,6 +282,8 @@ app.get('/api/recommendations', async (req, res) => {
       RETURN rec.id as id, 
              rec.title as name, 
              rec.popularity as popularity,
+             rec.year as year,
+             rec.imageUrl as imageUrl,
              [artist in artists | artist.name] as artists,
              genreMatch
       ORDER BY genreMatch DESC, popularity DESC
@@ -294,8 +296,10 @@ app.get('/api/recommendations', async (req, res) => {
       id: record.get('id'),
       name: record.get('name'),
       popularity: record.get('popularity'),
+      year: record.get('year')?.low || record.get('year') || null,
       artists: record.get('artists'),
-      genreMatch: record.get('genreMatch').toNumber()
+      genreMatch: record.get('genreMatch').toNumber(),
+      // Ne pas générer d'images - laisser le frontend faire le travail
     }));
 
     console.log('Found recommendations:', recommendations.length);
@@ -327,6 +331,8 @@ app.get('/api/recommendations', async (req, res) => {
         RETURN t.id as id, 
                t.title as name, 
                t.popularity as popularity,
+               t.year as year,
+               t.imageUrl as imageUrl,
                [artist in COLLECT(a) | artist.name] as artists,
                1 as genreMatch
         ORDER BY t.popularity DESC
@@ -338,8 +344,10 @@ app.get('/api/recommendations', async (req, res) => {
         id: record.get('id'),
         name: record.get('name') || `Track ${record.get('id')}`,
         popularity: record.get('popularity'),
+        year: record.get('year')?.low || record.get('year') || null,
         artists: record.get('artists'),
-        genreMatch: record.get('genreMatch').toNumber()
+        genreMatch: record.get('genreMatch').toNumber(),
+        // Ne pas générer d'images - laisser le frontend faire le travail
       }));
 
       console.log('Fallback recommendations:', fallbackRecs.length);
@@ -356,9 +364,105 @@ app.get('/api/recommendations', async (req, res) => {
   }
 });
 
+// Générer une URL d'image Spotify valide basée sur l'ID du track
+function generateSpotifyImageUrl(trackId) {
+  // Utiliser une URL d'image placeholder qui fonctionne
+  return `https://picsum.photos/300/300?random=${trackId}`;
+}
+
+// Alternative: utiliser l'API Spotify pour obtenir les vraies images ET caractéristiques audio
+async function getSpotifyTrackInfo(trackId, accessToken) {
+  try {
+    const axios = require('axios');
+    
+    // Obtenir les infos de base du track
+    const trackResponse = await axios.get(`https://api.spotify.com/v1/tracks/${trackId}`, {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    
+    // Obtenir les caractéristiques audio
+    let audioFeatures = null;
+    try {
+      const audioResponse = await axios.get(`https://api.spotify.com/v1/audio-features/${trackId}`, {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+      audioFeatures = audioResponse.data;
+    } catch (audioError) {
+      console.log('Audio features not available for track:', trackId);
+    }
+    
+    if (trackResponse.data && trackResponse.data.album && trackResponse.data.album.images) {
+      // Debug logging
+      console.log('Track release_date:', trackResponse.data.album.release_date);
+      console.log('Album release_date:', trackResponse.data.album.release_date);
+      console.log('Album name:', trackResponse.data.album.name);
+      
+      return {
+        name: trackResponse.data.name,
+        artists: trackResponse.data.artists.map(a => a.name),
+        album: {
+          images: trackResponse.data.album.images,
+          release_date: trackResponse.data.album.release_date,
+          name: trackResponse.data.album.name
+        },
+        // Caractéristiques audio (depuis audio features ou valeurs par défaut)
+        energy: audioFeatures?.energy || 0.5,
+        danceability: audioFeatures?.danceability || 0.5,
+        valence: audioFeatures?.valence || 0.5,
+        tempo: audioFeatures?.tempo || 120,
+        acousticness: audioFeatures?.acousticness || 0.5,
+        instrumentalness: audioFeatures?.instrumentalness || 0.5,
+        liveness: audioFeatures?.liveness || 0.5,
+        speechiness: audioFeatures?.speechiness || 0.5,
+        year: trackResponse.data.album?.release_date ? new Date(trackResponse.data.album.release_date).getFullYear() : null,
+        popularity: trackResponse.data.popularity || 0,
+        duration_ms: trackResponse.data.duration_ms || 0,
+        explicit: trackResponse.data.explicit || false,
+        track_number: trackResponse.data.track_number || 0
+      };
+    }
+  } catch (error) {
+    console.log('Spotify API error for track', trackId, error.message);
+  }
+  return null;
+}
+
+// ============================================
+// SPOTIFY TRACK INFO WITH IMAGES
+// ============================================
+app.get('/api/track-info/:trackId', async (req, res) => {
+  const { trackId } = req.params;
+  const { authorization } = req.headers;
+
+  if (!authorization) {
+    return res.status(401).json({ error: 'Spotify token required' });
+  }
+
+  try {
+    const trackInfo = await getSpotifyTrackInfo(trackId, authorization.replace('Bearer ', ''));
+    
+    if (trackInfo) {
+      res.json(trackInfo);
+    } else {
+      // Fallback avec placeholder
+      res.json({
+        name: `Track ${trackId}`,
+        artists: ['Unknown Artist'],
+        album: {
+          images: [{ url: generateSpotifyImageUrl(trackId) }]
+        }
+      });
+    }
+  } catch (error) {
+    console.error('Track info error:', error);
+    res.status(500).json({ error: 'Failed to fetch track info' });
+  }
+});
+
 // ============================================
 // HEALTH CHECK & TEST ROUTES
 // ============================================
+
 app.get('/health', (req, res) => {
   res.json({ 
     status: 'ok', 

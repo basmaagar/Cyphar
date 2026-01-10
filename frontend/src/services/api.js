@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 
 const API_URL = Platform.OS === 'web' ? 'http://localhost:3000' : 'http://192.168.22.4:3000'; 
 
+
 const api = axios.create({
   baseURL: API_URL,
   timeout: 15000,
@@ -126,6 +127,14 @@ export const getExpertRecommendations = async (userId, genre) => {
 
 export const getSimilarArtists = async (artistName) => {
   const response = await api.get(`/api/academic/similar-artists/${artistName}`);
+  return response.data;
+};
+
+// ============================================
+// SPOTIFY TRACK INFO WITH REAL IMAGES
+// ============================================
+export const getTrackInfoWithImages = async (trackId) => {
+  const response = await api.get(`/api/track-info/${trackId}`);
   return response.data;
 };
 

@@ -9,6 +9,7 @@ import HomeScreen from '../screens/HomeScreen';
 import TrendsScreen from '../screens/TrendsScreen';
 import PathFinderScreen from '../screens/PathFinderScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import TrackDetailScreen from '../screens/TrackDetailScreen';
 
 import colors from '../../constants/colors';
 
@@ -114,6 +115,21 @@ const AppNavigator = () => {
           component={MainTabs}
           options={{ 
             gestureEnabled: false 
+          }}
+        />
+        <Stack.Screen 
+          name="TrackDetail" 
+          component={TrackDetailScreen}
+          options={{ 
+            headerShown: true,
+            headerStyle: {
+              backgroundColor: colors.spotifyDarkGrey,
+            },
+            headerTintColor: colors.textPrimary,
+            headerTitleStyle: {
+              fontWeight: 'bold',
+            },
+            title: 'Track Details'
           }}
         />
       </Stack.Navigator>

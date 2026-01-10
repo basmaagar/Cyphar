@@ -19,7 +19,7 @@ import TrackCard from '../components/TrackCard';
 import LoadingSpinner from '../components/LoadingSpinner';
 import colors from '../../constants/colors';
 
-const HomeScreen = () => {
+const HomeScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [user, setUser] = useState(null);
@@ -60,7 +60,6 @@ const HomeScreen = () => {
   const handleSync = async () => {
     setLoading(true);
     try {
-      // Récupérer les top tracks et artists (réduire à 20 pour éviter l'erreur 413)
       const topTracksData = await getTopTracks('medium_term', 20);
       const topTracks = topTracksData.items;
 
@@ -90,6 +89,10 @@ const HomeScreen = () => {
     setRefreshing(false);
   };
 
+  const handleTrackPress = (track) => {
+    navigation.navigate('TrackDetail', { track });
+  };
+
   if (loading) {
     return <LoadingSpinner message="Loading your music..." />;
   }
@@ -113,7 +116,7 @@ const HomeScreen = () => {
         <FlatList
           data={recommendations}
           keyExtractor={(item, index) => `${item.id}-${index}`}
-          renderItem={({ item }) => <TrackCard track={item} />}
+          renderItem={({ item }) => <TrackCard track={item} onPress={handleTrackPress} />}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
