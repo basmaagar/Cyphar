@@ -17,7 +17,7 @@ import {
 } from '../services/api';
 import TrackCard from '../components/TrackCard';
 import LoadingSpinner from '../components/LoadingSpinner';
-import colors from '../constants/colors';
+import colors from '../../constants/colors';
 
 const HomeScreen = () => {
   const [loading, setLoading] = useState(true);

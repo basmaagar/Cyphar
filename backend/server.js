@@ -291,8 +291,16 @@ app.get('/api/recommendations', async (req, res) => {
 });
 
 // ============================================
-// TEST ROUTES
+// HEALTH CHECK & TEST ROUTES
 // ============================================
+app.get('/health', (req, res) => {
+  res.json({ 
+    status: 'ok', 
+    message: 'Music Recommender API is running',
+    timestamp: new Date().toISOString()
+  });
+});
+
 app.get('/test-db', async (req, res) => {
   const session = driver.session();
   try {
@@ -320,17 +328,18 @@ const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`
 ╔════════════════════════════════════════╗
-║  🎵 Music Recommender Backend          ║
-║  ✅ Server: http://localhost:${PORT}     ║
-║  ⚠️  Mobile: http://192.168.x.x:${PORT}  ║
+║  Music Recommender Backend          ║
+║  Server: http://localhost:${PORT}     ║
+║  Mobile: http://192.168.x.x:${PORT}  ║
 ╚════════════════════════════════════════╝
-  `);
-  console.log('📍 Test routes:');
-  console.log(`   - http://localhost:${PORT}/test-db`);
-  console.log(`   - http://localhost:${PORT}/api/academic/stats/overview`);
-  console.log(`   - http://localhost:${PORT}/auth/spotify`);
+`);
+console.log(' Test routes:');
+console.log(`   - http://localhost:${PORT}/health`);
+console.log(`   - http://localhost:${PORT}/test-db`);
+console.log(`   - http://localhost:${PORT}/api/academic/stats/overview`);
+console.log(`   - http://localhost:${PORT}/auth/spotify`);
 });
 
 process.on('exit', () => {
-  driver.close();
+driver.close();
 });

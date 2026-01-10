@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { authenticateWithSpotify } from '../services/spotifyAuth';
 import { testConnection } from '../services/api';
-import colors from '../constants/colors';
+import colors from '../../constants/colors';
 
 const LoginScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(false);

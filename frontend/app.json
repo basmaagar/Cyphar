@@ -12,6 +12,7 @@
       "backgroundColor": "#ffffff"
     },
     "scheme": "cyphar",
+    "platforms": ["ios", "android", "web"],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.cyphar.app",

@@ -10,7 +10,7 @@ import {
 import { getTopGenres } from '../services/api';
 import GenreCard from '../components/GenreCard';
 import LoadingSpinner from '../components/LoadingSpinner';
-import colors from '../constants/colors';
+import colors from '../../constants/colors';
 
 const TrendsScreen = () => {
   const [loading, setLoading] = useState(true);
