@@ -3,6 +3,11 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import colors from '../../constants/colors';
 
 const TrackCard = ({ track, onPress }) => {
+  // Format artists for display
+  const artistNames = track.artists && track.artists.length > 0 
+    ? track.artists.join(', ') 
+    : track.artist || track.artistName || 'Unknown Artist';
+
   return (
     <TouchableOpacity style={styles.container} onPress={onPress}>
       <View style={styles.content}>
@@ -10,7 +15,7 @@ const TrackCard = ({ track, onPress }) => {
           {track.name}
         </Text>
         <Text style={styles.artistName} numberOfLines={1}>
-          {track.artist || track.artistName || 'Recommended Track'}
+          {artistNames}
         </Text>
         {track.popularity && (
           <View style={styles.popularityContainer}>

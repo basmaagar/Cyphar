@@ -255,6 +255,7 @@ app.post('/api/store-preferences', async (req, res) => {
   }
 });
 
+// ============================================
 // RECOMMANDATIONS BASÉES SUR VOTRE DATASET
 // ============================================
 app.get('/api/recommendations', async (req, res) => {
@@ -270,16 +271,18 @@ app.get('/api/recommendations', async (req, res) => {
       MATCH (u:User {spotifyId: $userId})-[:LIKES]->(liked:Track)-[:BELONGS_TO]->(g:Genre)
       WITH u, COLLECT(DISTINCT g) as likedGenres
       
-      // Recommander des tracks du même genre
+      // Recommander des tracks du même genre avec artistes
       UNWIND likedGenres as genre
       MATCH (genre)<-[:BELONGS_TO]-(rec:Track)
+      OPTIONAL MATCH (rec)-[:PERFORMED]-(a:Artist)
       WHERE NOT EXISTS { MATCH (u)-[:LIKES]->(rec) }
         AND rec.popularity > 30
       
-      WITH rec, COUNT(DISTINCT genre) as genreMatch
+      WITH rec, COLLECT(DISTINCT a) as artists, COUNT(DISTINCT genre) as genreMatch
       RETURN rec.id as id, 
              rec.title as name, 
              rec.popularity as popularity,
+             [artist in artists | artist.name] as artists,
              genreMatch
       ORDER BY genreMatch DESC, popularity DESC
       LIMIT 30
@@ -291,6 +294,7 @@ app.get('/api/recommendations', async (req, res) => {
       id: record.get('id'),
       name: record.get('name'),
       popularity: record.get('popularity'),
+      artists: record.get('artists'),
       genreMatch: record.get('genreMatch').toNumber()
     }));
 
@@ -299,13 +303,31 @@ app.get('/api/recommendations', async (req, res) => {
     // Si aucune recommandation, retourner des tracks populaires
     if (recommendations.length === 0) {
       console.log('No personalized recommendations, returning popular tracks');
+      
+      // First, let's check what relationships exist
+      const relCheck = await session.run(
+        `
+        MATCH (t:Track)-[r]-(a)
+        RETURN type(r) as relationship, labels(a)[0] as targetLabel, count(*) as count
+        ORDER BY count DESC
+        LIMIT 10
+        `
+      );
+      console.log('Track relationships found:', relCheck.records.map(r => ({
+        relationship: r.get('relationship'),
+        targetLabel: r.get('targetLabel'),
+        count: r.get('count').toNumber()
+      })));
+      
       const fallbackResult = await session.run(
         `
         MATCH (t:Track)
         WHERE t.popularity > 70
+        OPTIONAL MATCH (t)-[:PERFORMED]-(a:Artist)
         RETURN t.id as id, 
                t.title as name, 
                t.popularity as popularity,
+               [artist in COLLECT(a) | artist.name] as artists,
                1 as genreMatch
         ORDER BY t.popularity DESC
         LIMIT 10
@@ -316,10 +338,12 @@ app.get('/api/recommendations', async (req, res) => {
         id: record.get('id'),
         name: record.get('name') || `Track ${record.get('id')}`,
         popularity: record.get('popularity'),
+        artists: record.get('artists'),
         genreMatch: record.get('genreMatch').toNumber()
       }));
 
       console.log('Fallback recommendations:', fallbackRecs.length);
+      console.log('Sample recommendation:', fallbackRecs[0]);
       res.json(fallbackRecs);
     } else {
       res.json(recommendations);
