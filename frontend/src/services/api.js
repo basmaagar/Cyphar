@@ -2,7 +2,7 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
-const API_URL = Platform.OS === 'web' ? 'http://localhost:3000' : 'http://192.168.22.4:3000'; 
+const API_URL = Platform.OS === 'web' ? 'http://localhost:3000' : 'http://192.168.22.3:3000'; 
 
 
 const api = axios.create({
