@@ -131,6 +131,29 @@ export const getSimilarArtists = async (artistName) => {
 };
 
 // ============================================
+// GLOBAL SEARCH
+// ============================================
+export const globalSearch = async (query, type = 'all') => {
+  if (!query || query.trim().length === 0) {
+    return { success: true, results: [], counts: { tracks: 0, artists: 0, genres: 0 } };
+  }
+  
+  try {
+    const response = await api.get(`/api/academic/search/${encodeURIComponent(query.trim())}?type=${type}`);
+    return response.data;
+  } catch (error) {
+    console.error('Global search API error:', error);
+    if (error.response?.status === 500) {
+      throw new Error('Erreur serveur lors de la recherche');
+    } else if (error.response?.status === 404) {
+      throw new Error('Service de recherche non trouvé');
+    } else {
+      throw new Error('Erreur de connexion au serveur');
+    }
+  }
+};
+
+// ============================================
 // SPOTIFY TRACK INFO WITH REAL IMAGES
 // ============================================
 export const getTrackInfoWithImages = async (trackId) => {

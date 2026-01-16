@@ -43,7 +43,7 @@ const LoginScreen = ({ navigation }) => {
   return (
     <View style={styles.container}>
       <View style={styles.content}>
-        <Text style={styles.title}>🎵 Music Recommender</Text>
+        <Text style={styles.title}>🎵 Cyphar 🎵</Text>
         <Text style={styles.subtitle}>
           Discover music powered by Neo4j and Spotify
         </Text>

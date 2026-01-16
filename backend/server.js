@@ -24,9 +24,6 @@ driver.verifyConnectivity()
   .then(() => console.log('✅ Neo4j connected'))
   .catch(err => console.error('❌ Neo4j connection failed:', err));
 
-// ============================================
-// ROUTES ACADÉMIQUES (Vos 5 requêtes)
-// ============================================
 const academicRoutes = require('./routes/academic');
 app.use('/api/academic', academicRoutes);
 

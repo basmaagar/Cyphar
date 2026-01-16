@@ -335,4 +335,113 @@ router.get('/similar-artists/:artistName', async (req, res) => {
   }
 });
 
+// ============================================
+// GLOBAL SEARCH
+// ============================================
+router.get('/search/:query', async (req, res) => {
+  const { query } = req.params;
+  const { type = 'all' } = req.query;
+  const session = req.app.locals.driver.session();
+
+  try {
+    let tracks = [];
+    let artists = [];
+    let genres = [];
+
+    if (type === 'all' || type === 'tracks') {
+      // Recherche de titres
+      const trackResult = await session.run(
+        `
+        MATCH (t:Track)
+        WHERE toLower(t.name) CONTAINS toLower($query)
+        OPTIONAL MATCH (t)<-[:PERFORMED]-(a:Artist)
+        RETURN t.id as id, t.name as name, 'track' as type, 
+               a.name as artist, a.id as artistId, 
+               t.image as image, t.preview as preview
+        LIMIT 10
+        `,
+        { query }
+      );
+
+      tracks = trackResult.records.map(record => ({
+        id: record.get('id'),
+        name: record.get('name'),
+        type: record.get('type'),
+        artist: record.get('artist'),
+        artistId: record.get('artistId'),
+        image: record.get('image'),
+        preview: record.get('preview')
+      }));
+    }
+
+    if (type === 'all' || type === 'artists') {
+      // Recherche d'artistes
+      const artistResult = await session.run(
+        `
+        MATCH (artist:Artist)
+        WHERE toLower(artist.name) CONTAINS toLower($query)
+        OPTIONAL MATCH (artist)-[:PERFORMED]->(track:Track)
+        RETURN artist.id as id, artist.name as name, 'artist' as type,
+               COUNT(track) as trackCount, artist.image as image
+        LIMIT 5
+        `,
+        { query }
+      );
+
+      artists = artistResult.records.map(record => ({
+        id: record.get('id'),
+        name: record.get('name'),
+        type: record.get('type'),
+        trackCount: record.get('trackCount').toNumber(),
+        image: record.get('image')
+      }));
+    }
+
+    if (type === 'all' || type === 'genres') {
+      // Recherche de genres
+      const genreResult = await session.run(
+        `
+        MATCH (g:Genre)
+        WHERE toLower(g.name) CONTAINS toLower($query)
+        OPTIONAL MATCH (g)<-[:BELONGS_TO]-(genreArtist:Artist)
+        OPTIONAL MATCH (genreArtist)-[:PERFORMED]->(genreTrack:Track)
+        RETURN g.id as id, g.name as name, 'genre' as type,
+               COUNT(DISTINCT genreArtist) as artistCount, 
+               COUNT(genreTrack) as trackCount
+        LIMIT 5
+        `,
+        { query }
+      );
+
+      genres = genreResult.records.map(record => ({
+        id: record.get('id'),
+        name: record.get('name'),
+        type: record.get('type'),
+        artistCount: record.get('artistCount').toNumber(),
+        trackCount: record.get('trackCount').toNumber()
+      }));
+    }
+    
+    const allResults = [...tracks, ...artists, ...genres];
+
+    res.json({
+      success: true,
+      query,
+      type,
+      totalResults: allResults.length,
+      results: allResults,
+      counts: {
+        tracks: tracks.length,
+        artists: artists.length,
+        genres: genres.length
+      }
+    });
+  } catch (error) {
+    console.error('Global search error:', error);
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
 module.exports = router;

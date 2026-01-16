@@ -64,12 +64,6 @@ export const authenticateWithSpotify = async () => {
       console.log('Opening web popup for authentication...');
       // For web, use popup window for OAuth flow
       const popup = window.open(authUrl, 'spotify-auth', 'width=500,height=600,scrollbars=yes,resizable=yes');
-      
-      if (!popup) {
-        console.error('Popup blocked!');
-        throw new Error('Popup blocked! Please allow popups for this site.');
-      }
-
       console.log('Popup opened successfully');
 
       // Listen for messages from popup

@@ -9,6 +9,7 @@ import HomeScreen from '../screens/HomeScreen';
 import TrendsScreen from '../screens/TrendsScreen';
 import PathFinderScreen from '../screens/PathFinderScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import SearchScreen from '../screens/SearchScreen';
 import TrackDetailScreen from '../screens/TrackDetailScreen';
 
 import colors from '../../constants/colors';
@@ -45,6 +46,8 @@ const MainTabs = () => {
             iconName = focused ? 'home' : 'home-outline';
           } else if (route.name === 'Trends') {
             iconName = focused ? 'trending-up' : 'trending-up-outline';
+          } else if (route.name === 'Search') {
+            iconName = focused ? 'search' : 'search-outline';
           } else if (route.name === 'PathFinder') {
             iconName = focused ? 'people' : 'people-outline';
           } else if (route.name === 'Profile') {
@@ -63,12 +66,21 @@ const MainTabs = () => {
           tabBarAccessibilityLabel: 'Home screen with recommendations'
         }}
       />
+      
       <Tab.Screen
         name="Trends"
         component={TrendsScreen}
         options={{ 
           tabBarLabel: 'Trends',
           tabBarAccessibilityLabel: 'Music trends and analytics'
+        }}
+      />
+      <Tab.Screen
+        name="Search"
+        component={SearchScreen}
+        options={{ 
+          tabBarLabel: 'Recherche',
+          tabBarAccessibilityLabel: 'Global search for tracks, artists, and genres'
         }}
       />
       <Tab.Screen
