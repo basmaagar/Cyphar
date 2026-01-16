@@ -14,9 +14,14 @@ import colors from '../../constants/colors';
 const { width: screenWidth } = Dimensions.get('window');
 
 const SearchResults = ({ results, onTrackPress, onArtistPress, onGenrePress }) => {
+  console.log('SearchResults received:', results);
+  console.log('Results length:', results.length);
+  
   const tracks = results.filter(item => item.type === 'track');
   const artists = results.filter(item => item.type === 'artist');
   const genres = results.filter(item => item.type === 'genre');
+  
+  console.log('Filtered results - Tracks:', tracks.length, 'Artists:', artists.length, 'Genres:', genres.length);
 
   const renderTrackItem = ({ item }) => (
     <TouchableOpacity 

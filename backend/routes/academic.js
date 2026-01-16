@@ -444,4 +444,204 @@ router.get('/search/:query', async (req, res) => {
   }
 });
 
+// ============================================
+// SMART SEARCH - Recherche Intelligente
+// ============================================
+router.get('/smart-search/:query', async (req, res) => {
+  const { query } = req.params;
+  const session = req.app.locals.driver.session();
+
+  try {
+    console.log('Smart search for:', query);
+    
+    // 1. Recherche exacte d'abord (match parfait)
+    const exactTrackResult = await session.run(`
+      MATCH (t:Track)
+      WHERE toLower(t.name) = toLower($query)
+      OPTIONAL MATCH (t)<-[:PERFORMED]-(a:Artist)
+      RETURN t.id as id, t.name as name, 'track' as type, 
+             a.name as artist, a.id as artistId, 
+             t.image as image, t.preview as preview, 1 as exactMatch
+      LIMIT 5
+    `, { query });
+
+    const exactArtistResult = await session.run(`
+      MATCH (a:Artist)
+      WHERE toLower(a.name) = toLower($query)
+      OPTIONAL MATCH (a)-[:PERFORMED]->(t:Track)
+      RETURN a.id as id, a.name as name, 'artist' as type,
+             COUNT(t) as trackCount, a.image as image, 1 as exactMatch
+      LIMIT 5
+    `, { query });
+
+    // 2. Recherche par similarité (contient) - version simplifiée
+    const similarTrackResult = await session.run(`
+      MATCH (t:Track)
+      WHERE toLower(t.name) CONTAINS toLower($query)
+      OPTIONAL MATCH (t)<-[:PERFORMED]-(a:Artist)
+      RETURN t.id as id, t.name as name, 'track' as type, 
+             a.name as artist, a.id as artistId, 
+             t.image as image, t.preview as preview
+      ORDER BY t.popularity DESC
+      LIMIT 10
+    `, { query });
+
+    const similarArtistResult = await session.run(`
+      MATCH (a:Artist)
+      WHERE toLower(a.name) CONTAINS toLower($query)
+      OPTIONAL MATCH (a)-[:PERFORMED]->(t:Track)
+      RETURN a.id as id, a.name as name, 'artist' as type,
+             COUNT(t) as trackCount, a.image as image
+      ORDER BY a.name
+      LIMIT 5
+    `, { query });
+
+    // 3. Combiner et structurer les résultats
+    const allResults = [
+      ...exactTrackResult.records.map(record => ({ 
+        id: record.get('id'),
+        name: record.get('name'),
+        type: record.get('type'),
+        artist: record.get('artist'),
+        artistId: record.get('artistId'),
+        image: record.get('image'),
+        preview: record.get('preview'),
+        matchType: 'exact', 
+        relevance: 1.0 
+      })),
+      ...exactArtistResult.records.map(record => ({ 
+        id: record.get('id'),
+        name: record.get('name'),
+        type: record.get('type'),
+        trackCount: record.get('trackCount')?.toNumber() || 0,
+        image: record.get('image'),
+        matchType: 'exact', 
+        relevance: 1.0 
+      })),
+      ...similarTrackResult.records.map(record => ({ 
+        id: record.get('id'),
+        name: record.get('name'),
+        type: record.get('type'),
+        artist: record.get('artist'),
+        artistId: record.get('artistId'),
+        image: record.get('image'),
+        preview: record.get('preview'),
+        matchType: 'similar', 
+        relevance: 0.8 
+      })),
+      ...similarArtistResult.records.map(record => ({ 
+        id: record.get('id'),
+        name: record.get('name'),
+        type: record.get('type'),
+        trackCount: record.get('trackCount')?.toNumber() || 0,
+        image: record.get('image'),
+        matchType: 'similar', 
+        relevance: 0.8 
+      }))
+    ];
+
+    // Trier par pertinence (exact match first, puis score de similarité)
+    allResults.sort((a, b) => {
+      if (a.matchType === 'exact' && b.matchType !== 'exact') return -1;
+      if (a.matchType !== 'exact' && b.matchType === 'exact') return 1;
+      if (a.matchType === b.matchType) return b.relevance - a.relevance;
+      return b.relevance - a.relevance;
+    });
+
+    const exactMatches = exactTrackResult.records.length + exactArtistResult.records.length;
+    const similarMatches = similarTrackResult.records.length + similarArtistResult.records.length;
+
+    res.json({
+      success: true,
+      query,
+      totalResults: allResults.length,
+      results: allResults.slice(0, 20), // Limiter à 20 résultats maximum
+      searchMeta: {
+        exactMatches,
+        similarMatches,
+        recommendations: 0
+      }
+    });
+  } catch (error) {
+    console.error('Smart search error:', error);
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// ============================================
+// DEBUG ENDPOINT - Check existing data
+// ============================================
+router.get('/debug/data', async (req, res) => {
+  const session = req.app.locals.driver.session();
+
+  try {
+    // Count all nodes by type
+    const artistCount = await session.run('MATCH (a:Artist) RETURN COUNT(a) as count');
+    const trackCount = await session.run('MATCH (t:Track) RETURN COUNT(t) as count');
+    const genreCount = await session.run('MATCH (g:Genre) RETURN COUNT(g) as count');
+
+    // Get sample data
+    const sampleArtists = await session.run('MATCH (a:Artist) RETURN a.name LIMIT 5');
+    const sampleTracks = await session.run('MATCH (t:Track) RETURN t.name LIMIT 5');
+    const sampleGenres = await session.run('MATCH (g:Genre) RETURN g.name LIMIT 5');
+
+    res.json({
+      counts: {
+        artists: artistCount.records[0]?.get('count')?.toNumber() || 0,
+        tracks: trackCount.records[0]?.get('count')?.toNumber() || 0,
+        genres: genreCount.records[0]?.get('count')?.toNumber() || 0
+      },
+      sampleData: {
+        artists: sampleArtists.records.map(r => r.get('a.name')),
+        tracks: sampleTracks.records.map(r => r.get('t.name')),
+        genres: sampleGenres.records.map(r => r.get('g.name'))
+      }
+    });
+  } catch (error) {
+    console.error('Debug endpoint error:', error);
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
+// ============================================
+// DEBUG ENDPOINT - Check existing data
+// ============================================
+router.get('/debug/data', async (req, res) => {
+  const session = req.app.locals.driver.session();
+
+  try {
+    // Count all nodes by type
+    const artistCount = await session.run('MATCH (a:Artist) RETURN COUNT(a) as count');
+    const trackCount = await session.run('MATCH (t:Track) RETURN COUNT(t) as count');
+    const genreCount = await session.run('MATCH (g:Genre) RETURN COUNT(g) as count');
+
+    // Get sample data
+    const sampleArtists = await session.run('MATCH (a:Artist) RETURN a.name LIMIT 5');
+    const sampleTracks = await session.run('MATCH (t:Track) RETURN t.name LIMIT 5');
+    const sampleGenres = await session.run('MATCH (g:Genre) RETURN g.name LIMIT 5');
+
+    res.json({
+      counts: {
+        artists: artistCount.records[0]?.get('count')?.toNumber() || 0,
+        tracks: trackCount.records[0]?.get('count')?.toNumber() || 0,
+        genres: genreCount.records[0]?.get('count')?.toNumber() || 0
+      },
+      sampleData: {
+        artists: sampleArtists.records.map(r => r.get('a.name')),
+        tracks: sampleTracks.records.map(r => r.get('t.name')),
+        genres: sampleGenres.records.map(r => r.get('g.name'))
+      }
+    });
+  } catch (error) {
+    console.error('Debug endpoint error:', error);
+    res.status(500).json({ error: error.message });
+  } finally {
+    await session.close();
+  }
+});
+
 module.exports = router;

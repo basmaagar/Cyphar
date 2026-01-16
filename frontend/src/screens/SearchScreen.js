@@ -2,12 +2,13 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   StyleSheet,
-  FlatList,
   Alert,
-  KeyboardAvoidingView,
+  Text,
+  TextInput,
+  TouchableOpacity,
   Platform,
 } from 'react-native';
-import GlobalSearchBar from '../components/GlobalSearchBar';
+import { Ionicons } from '@expo/vector-icons';
 import SearchResults from '../components/SearchResults';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { globalSearch } from '../services/api';
@@ -15,14 +16,12 @@ import colors from '../../constants/colors';
 
 const SearchScreen = ({ navigation }) => {
   const [query, setQuery] = useState('');
-  const [searchType, setSearchType] = useState('all');
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [searchHistory, setSearchHistory] = useState([]);
 
-  // Debounced search function
+  // Recherche globale avec debounce
   const debouncedSearch = useCallback(
-    async (searchQuery, type = 'all') => {
+    async (searchQuery) => {
       if (!searchQuery || searchQuery.trim().length < 2) {
         setSearchResults([]);
         setLoading(false);
@@ -31,25 +30,19 @@ const SearchScreen = ({ navigation }) => {
 
       setLoading(true);
       try {
-        console.log('Searching for:', searchQuery, 'Type:', type);
-        const response = await globalSearch(searchQuery, type);
-        console.log('Search response:', response);
-        
+        console.log('Global search for:', searchQuery);
+        const response = await globalSearch(searchQuery);
+        console.log('Global search response:', response);
+
         if (response.success) {
           setSearchResults(response.results || []);
         } else {
-          console.error('Search failed:', response);
-          Alert.alert('Erreur', 'La recherche a échoué');
+          console.error('Global search failed:', response);
+          Alert.alert('Error', 'Search failed');
         }
       } catch (error) {
-        console.error('Search error:', error);
-        if (error.response?.status === 500) {
-          Alert.alert('Erreur serveur', 'Le service de recherche est temporairement indisponible');
-        } else if (error.response?.status === 404) {
-          Alert.alert('Erreur', 'Service de recherche non trouvé');
-        } else {
-          Alert.alert('Erreur', 'Impossible de effectuer la recherche');
-        }
+        console.error('Global search error:', error);
+        Alert.alert('Error', 'Unable to perform the search');
       } finally {
         setLoading(false);
       }
@@ -58,88 +51,74 @@ const SearchScreen = ({ navigation }) => {
   );
 
   useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      debouncedSearch(query, searchType);
-    }, 300); // 300ms debounce
+    const searchTimeout = setTimeout(() => {
+      debouncedSearch(query);
+    }, 300);
 
-    return () => clearTimeout(timeoutId);
-  }, [query, searchType, debouncedSearch]);
-
-  const handleSearch = (searchQuery, type) => {
-    setQuery(searchQuery);
-    setSearchType(type);
-  };
+    return () => {
+      clearTimeout(searchTimeout);
+    };
+  }, [query, debouncedSearch]);
 
   const handleTrackPress = (track) => {
-    // Navigate to track detail screen
     navigation.navigate('TrackDetail', { trackId: track.id });
   };
 
   const handleArtistPress = (artist) => {
-    // Navigate to artist detail or show artist info
-    Alert.alert('Artiste', `Détails pour ${artist.name}`, [
-      { text: 'OK', style: 'default' }
-    ]);
+    navigation.navigate('ArtistDetail', { artistId: artist.id });
   };
 
   const handleGenrePress = (genre) => {
-    // Navigate to genre detail or show genre info
-    Alert.alert('Genre', `Détails pour ${genre.name}`, [
-      { text: 'OK', style: 'default' }
-    ]);
+    navigation.navigate('GenreDetail', { genreId: genre.id });
   };
 
-  const renderContent = () => {
-    if (loading && query.length >= 2) {
-      return <LoadingSpinner />;
-    }
+  return (
+    <View style={styles.container}>
+      {/* Search Bar */}
+      <View style={styles.searchContainer}>
+        <View style={styles.inputContainer}>
+          <Ionicons
+            name="search"
+            size={20}
+            color={colors.textSecondary}
+            style={styles.searchIcon}
+          />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Find an artist or genre..."
+            placeholderTextColor={colors.textSecondary}
+            value={query}
+            onChangeText={setQuery}
+            returnKeyType="search"
+          />
+          {query.length > 0 && !loading && (
+            <TouchableOpacity
+              style={styles.clearButton}
+              onPress={() => setQuery('')}
+            >
+              <Ionicons name="close" size={20} color={colors.textSecondary} />
+            </TouchableOpacity>
+          )}
+          {loading && (
+            <View style={styles.loadingContainer}>
+              <LoadingSpinner size="small" />
+            </View>
+          )}
+        </View>
+      </View>
 
-    if (query.length >= 2) {
-      return (
+      {/* Results */}
+      {loading && query.length >= 2 ? (
+        <LoadingSpinner message="Searching..." />
+      ) : (
         <SearchResults
           results={searchResults}
           onTrackPress={handleTrackPress}
           onArtistPress={handleArtistPress}
           onGenrePress={handleGenrePress}
         />
-      );
-    }
-
-    return (
-      <View style={styles.placeholderContainer}>
-        <View style={styles.placeholderContent}>
-          <View style={styles.searchIconContainer}>
-            <View style={styles.searchIcon} />
-          </View>
-          <View style={styles.placeholderLine} />
-          <View style={[styles.placeholderLine, { width: '60%' }]} />
-        </View>
-        <View style={styles.placeholderContent}>
-          <View style={styles.searchIconContainer}>
-            <View style={styles.searchIcon} />
-          </View>
-          <View style={styles.placeholderLine} />
-          <View style={[styles.placeholderLine, { width: '40%' }]} />
-        </View>
-      </View>
-    );
-  };
-
-  return (
-    <KeyboardAvoidingView 
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <GlobalSearchBar
-        onSearch={handleSearch}
-        placeholder="Rechercher des titres, artistes, genres..."
-        autoFocus={true}
-      />
-      
-      <View style={styles.content}>
-        {renderContent()}
-      </View>
-    </KeyboardAvoidingView>
+      )}
+    </View>
   );
 };
 
@@ -147,42 +126,34 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.spotifyDarkGrey,
+    paddingTop: Platform.OS === 'ios' ? 50 : 0,
   },
-  content: {
-    flex: 1,
-    paddingTop: 20,
-  },
-  placeholderContainer: {
-    flex: 1,
+  searchContainer: {
     paddingHorizontal: 16,
-    paddingVertical: 24,
+    paddingVertical: 12,
+    backgroundColor: colors.spotifyDarkGrey,
   },
-  placeholderContent: {
+  inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
-  },
-  searchIconContainer: {
-    width: 50,
-    height: 50,
-    borderRadius: 4,
-    backgroundColor: colors.spotifyGrey,
-    marginRight: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 25,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   searchIcon: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.textSecondary,
+    marginRight: 8,
   },
-  placeholderLine: {
+  searchInput: {
     flex: 1,
-    height: 16,
-    backgroundColor: colors.spotifyGrey,
-    borderRadius: 4,
-    marginBottom: 4,
+    fontSize: 16,
+    color: colors.textPrimary,
+    paddingVertical: 0,
+  },
+  loadingContainer: {
+    position: 'absolute',
+    right: 12,
+    top: 12,
   },
 });
 

@@ -2,7 +2,7 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
-const API_URL = Platform.OS === 'web' ? 'http://localhost:3000' : 'http://192.168.22.3:3000'; 
+const API_URL = Platform.OS === 'web' ? 'http://localhost:3000' : 'http://192.168.22.5:3000'; 
 
 
 const api = axios.create({
@@ -128,6 +128,52 @@ export const getExpertRecommendations = async (userId, genre) => {
 export const getSimilarArtists = async (artistName) => {
   const response = await api.get(`/api/academic/similar-artists/${artistName}`);
   return response.data;
+};
+
+// ============================================
+// SMART SEARCH - Recherche Intelligente
+// ============================================
+export const smartSearch = async (query) => {
+  if (!query || query.trim().length < 2) {
+    return { success: true, results: [], searchMeta: { exactMatches: 0, similarMatches: 0, recommendations: 0 } };
+  }
+
+  try {
+    const response = await api.get(`/api/academic/smart-search/${encodeURIComponent(query.trim())}`);
+    return response.data;
+  } catch (error) {
+    console.error('Smart search API error:', error);
+    if (error.response?.status === 500) {
+      throw new Error('Erreur serveur lors de la recherche intelligente');
+    } else if (error.response?.status === 404) {
+      throw new Error('Service de recherche intelligente non trouvé');
+    } else {
+      throw new Error('Erreur de connexion au serveur');
+    }
+  }
+};
+
+// ============================================
+// AUTOCOMPLETION - Auto-complétion
+// ============================================
+export const getAutocomplete = async (query) => {
+  if (!query || query.length < 2) {
+    return { suggestions: [] };
+  }
+
+  try {
+    const response = await api.get(`/api/academic/autocomplete/${encodeURIComponent(query)}`);
+    return response.data;
+  } catch (error) {
+    console.error('Autocomplete API error:', error);
+    if (error.response?.status === 500) {
+      throw new Error('Erreur serveur lors de l\'auto-complétion');
+    } else if (error.response?.status === 404) {
+      throw new Error('Service d\'auto-complétion non trouvé');
+    } else {
+      throw new Error('Erreur de connexion au serveur');
+    }
+  }
 };
 
 // ============================================
