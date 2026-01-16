@@ -14,7 +14,6 @@ const AlbumCover = ({ track, size = 60 }) => {
                    track.image;
 
   useEffect(() => {
-    // Essayer de charger la vraie image Spotify si on a un ID de track valide
     const loadRealImage = async () => {
       if (track.id && !coverUrl && !realImageUrl) {
         setLoading(true);

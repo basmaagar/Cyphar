@@ -113,21 +113,23 @@ const HomeScreen = ({ navigation }) => {
 
       {/* Recommendations */}
       {recommendations.length > 0 ? (
-        <FlatList
-          data={recommendations}
-          keyExtractor={(item, index) => `${item.id}-${index}`}
-          renderItem={({ item }) => <TrackCard track={item} onPress={handleTrackPress} />}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={colors.spotifyGreen}
-            />
-          }
-          ListHeaderComponent={
-            <Text style={styles.sectionTitle}>Recommended for You</Text>
-          }
-        />
+        <View style={styles.recommendationsContainer}>
+          <Text style={styles.sectionTitle}>Recommended for You</Text>
+          <FlatList
+            data={recommendations}
+            keyExtractor={(item, index) => `${item.id}-${index}`}
+            renderItem={({ item }) => <TrackCard track={item} onPress={handleTrackPress} />}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={colors.spotifyGreen}
+              />
+            }
+            contentContainerStyle={styles.listContainer}
+            showsVerticalScrollIndicator={false}
+          />
+        </View>
       ) : (
         <View style={styles.emptyContainer}>
           <Text style={styles.emptyText}>
@@ -150,12 +152,26 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingTop: 60,
     backgroundColor: colors.spotifyDarkGrey,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   greeting: {
     fontSize: 24,
     fontWeight: 'bold',
     color: colors.textPrimary,
     marginBottom: 16,
+    textShadowColor: 'rgba(0,0,0,0.2)',
+    textShadowOffset: {
+      width: 1,
+      height: 1,
+    },
+    textShadowRadius: 2,
   },
   syncButton: {
     backgroundColor: colors.spotifyGreen,
@@ -163,19 +179,52 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     borderRadius: 20,
     alignSelf: 'flex-start',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 4,
   },
   syncButtonText: {
     color: colors.spotifyWhite,
     fontSize: 16,
     fontWeight: 'bold',
   },
+  recommendationsContainer: {
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.02)',
+    marginHorizontal: 16,
+    borderRadius: 16,
+    paddingVertical: 8,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 6,
+  },
   sectionTitle: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: 'bold',
     color: colors.textPrimary,
     marginTop: 24,
-    marginBottom: 16,
+    marginBottom: 20,
     marginHorizontal: 16,
+    textShadowColor: 'rgba(0,0,0,0.3)',
+    textShadowOffset: {
+      width: 1,
+      height: 1,
+    },
+    textShadowRadius: 2,
+  },
+  listContainer: {
+    paddingHorizontal: 8,
+    paddingBottom: 20,
   },
   emptyContainer: {
     flex: 1,
@@ -187,6 +236,7 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 16,
     textAlign: 'center',
+    lineHeight: 24,
   },
 });
 

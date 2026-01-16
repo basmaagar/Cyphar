@@ -36,7 +36,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
     marginBottom: 12,
-    marginHorizontal: 16,
+    marginHorizontal: 0,
+    width: '100%',
   },
   genreName: {
     color: colors.spotifyGreen,

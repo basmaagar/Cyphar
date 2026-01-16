@@ -10,6 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { findArtistPath } from '../services/api';
+import colors from '../../constants/colors';
 
 const PathFinderScreen = () => {
   const [artistA, setArtistA] = useState('');
@@ -51,7 +52,7 @@ const PathFinderScreen = () => {
         <TextInput
           style={styles.input}
           placeholder="e.g., Drake"
-          placeholderTextColor="#808080"
+          placeholderTextColor={colors.textSecondary}
           value={artistA}
           onChangeText={setArtistA}
         />
@@ -60,7 +61,7 @@ const PathFinderScreen = () => {
         <TextInput
           style={styles.input}
           placeholder="e.g., Kendrick Lamar"
-          placeholderTextColor="#808080"
+          placeholderTextColor={colors.textSecondary}
           value={artistB}
           onChangeText={setArtistB}
         />
@@ -71,7 +72,7 @@ const PathFinderScreen = () => {
           disabled={loading === true}
         >
           {loading ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={colors.spotifyWhite} />
           ) : (
             <Text style={styles.buttonText}>Find Connection</Text>
           )}
@@ -113,7 +114,7 @@ const PathFinderScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#191414',
+    backgroundColor: colors.spotifyBlack,
   },
   header: {
     padding: 20,
@@ -122,39 +123,39 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: colors.textPrimary,
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 16,
-    color: '#B3B3B3',
+    color: colors.textSecondary,
   },
   inputContainer: {
     padding: 20,
   },
   label: {
-    color: '#FFFFFF',
+    color: colors.textPrimary,
     fontSize: 16,
     fontWeight: 'bold',
     marginBottom: 8,
     marginTop: 16,
   },
   input: {
-    backgroundColor: '#282828',
-    color: '#FFFFFF',
+    backgroundColor: colors.spotifyDarkGrey,
+    color: colors.textPrimary,
     padding: 16,
     borderRadius: 8,
     fontSize: 16,
   },
   button: {
-    backgroundColor: '#1DB954',
+    backgroundColor: colors.spotifyGreen,
     padding: 16,
     borderRadius: 25,
     alignItems: 'center',
     marginTop: 24,
   },
   buttonText: {
-    color: '#FFFFFF',
+    color: colors.spotifyWhite,
     fontSize: 18,
     fontWeight: 'bold',
   },
@@ -162,20 +163,20 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   resultTitle: {
-    color: '#1DB954',
+    color: colors.spotifyGreen,
     fontSize: 18,
     fontWeight: 'bold',
     marginBottom: 12,
   },
   explanation: {
-    color: '#B3B3B3',
+    color: colors.textSecondary,
     fontSize: 14,
     marginBottom: 20,
   },
   pathNode: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#282828',
+    backgroundColor: colors.spotifyDarkGrey,
     padding: 12,
     borderRadius: 8,
     marginBottom: 8,
@@ -184,30 +185,30 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#1DB954',
+    backgroundColor: colors.spotifyGreen,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
   nodeNumberText: {
-    color: '#FFFFFF',
+    color: colors.spotifyWhite,
     fontWeight: 'bold',
   },
   nodeContent: {
     flex: 1,
   },
   nodeName: {
-    color: '#FFFFFF',
+    color: colors.textPrimary,
     fontSize: 16,
     fontWeight: 'bold',
   },
   nodeType: {
-    color: '#B3B3B3',
+    color: colors.textSecondary,
     fontSize: 12,
     marginTop: 2,
   },
   noPath: {
-    color: '#FF6B6B',
+    color: colors.error || '#FF6B6B',
     fontSize: 16,
     textAlign: 'center',
     padding: 20,

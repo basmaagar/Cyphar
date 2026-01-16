@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   StyleSheet,
+  FlatList,
   Alert,
   Text,
   TextInput,
@@ -20,7 +21,7 @@ const SearchScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(false);
 
   // Recherche globale avec debounce
-  const debouncedSearch = useCallback(
+  const performSearch = useCallback(
     async (searchQuery) => {
       if (!searchQuery || searchQuery.trim().length < 2) {
         setSearchResults([]);
@@ -52,13 +53,13 @@ const SearchScreen = ({ navigation }) => {
 
   useEffect(() => {
     const searchTimeout = setTimeout(() => {
-      debouncedSearch(query);
+      performSearch(query);
     }, 300);
 
     return () => {
       clearTimeout(searchTimeout);
     };
-  }, [query, debouncedSearch]);
+  }, [query, performSearch]);
 
   const handleTrackPress = (track) => {
     navigation.navigate('TrackDetail', { trackId: track.id });
@@ -154,6 +155,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 12,
     top: 12,
+  },
+  clearButton: {
+    padding: 4,
   },
 });
 
